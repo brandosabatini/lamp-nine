@@ -1,0 +1,7 @@
+/target
+/data
+/media/*.wav
+/media/*.mp4
+/media/build
+.env
+*.json.tmp

@@ -1,0 +1,195 @@
+//! Runtime configuration, read only from environment variables.
+//! Secrets (Twilio auth token, LLM API key) are never read from files in the repo.
+
+use std::{env, path::PathBuf, time::Duration};
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// Address to bind, e.g. `0.0.0.0:8080`.
+    pub bind: String,
+    /// Public HTTPS base URL Twilio reaches us at (no trailing slash),
+    /// e.g. `https://lamp-nine.example.com` or an ngrok URL.
+    pub public_url: String,
+    /// Twilio auth token, used only to validate `X-Twilio-Signature`.
+    pub twilio_auth_token: Option<String>,
+    /// Skip signature validation (local development only).
+    pub skip_signature_validation: bool,
+    /// Secret used to hash phone numbers and sign session tickets.
+    pub server_secret: String,
+    pub llm: LlmConfig,
+    pub voice: VoiceConfig,
+    pub limits: Limits,
+    pub data_dir: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub struct LlmConfig {
+    /// `anthropic` or `mock`.
+    pub provider: String,
+    pub api_key: Option<String>,
+    pub model: String,
+    pub base_url: String,
+    /// `low`, `medium`, `high`... Lower effort means faster first token.
+    pub effort: String,
+    pub max_tokens: u32,
+    /// Server-side refusal fallbacks (`default` or `off`).
+    pub fallbacks: String,
+    pub timeout: Duration,
+}
+
+#[derive(Clone, Debug)]
+pub struct VoiceConfig {
+    pub tts_provider: String,
+    /// The Keeper's voice.
+    pub voice: String,
+    /// A second voice for "crossed line" moments (optional).
+    pub echo_voice: Option<String>,
+    pub transcription_provider: String,
+    pub speech_model: Option<String>,
+    pub language: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Limits {
+    pub max_call: Duration,
+    pub max_calls_per_caller_per_day: u32,
+    pub max_concurrent_calls: usize,
+    pub max_turns_per_call: u32,
+    pub silence_nudge_after: Duration,
+    /// Comma separated E.164 prefixes allowed to call (empty = everyone).
+    pub allowed_prefixes: Vec<String>,
+    /// If the model has produced no words after this long, say a short filler ("Mm.").
+    pub filler_after: Duration,
+    /// Estimated TTS speaking rate, used to wait for a farewell to finish before hanging up.
+    pub speech_chars_per_sec: f32,
+}
+
+fn var(name: &str) -> Option<String> {
+    env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+fn var_or(name: &str, default: &str) -> String {
+    var(name).unwrap_or_else(|| default.to_string())
+}
+
+fn num<T: std::str::FromStr>(name: &str, default: T) -> T {
+    var(name).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+impl Config {
+    pub fn from_env() -> Config {
+        let provider = var_or("LLM_PROVIDER", "anthropic");
+        Config {
+            bind: var_or("BIND", "0.0.0.0:8080"),
+            public_url: var_or("PUBLIC_URL", "http://localhost:8080").trim_end_matches('/').to_string(),
+            twilio_auth_token: var("TWILIO_AUTH_TOKEN"),
+            skip_signature_validation: var("SKIP_SIGNATURE_VALIDATION").is_some_and(|v| v == "true"),
+            server_secret: var("SERVER_SECRET").unwrap_or_else(|| {
+                tracing::warn!("SERVER_SECRET not set; using an ephemeral random secret (caller memory will not survive restarts)");
+                ephemeral_secret()
+            }),
+            llm: LlmConfig {
+                api_key: var("ANTHROPIC_API_KEY"),
+                model: var_or("LLM_MODEL", "claude-opus-5-5"),
+                base_url: var_or("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+                effort: var_or("LLM_EFFORT", "low"),
+                max_tokens: num("LLM_MAX_TOKENS", 1024),
+                fallbacks: var_or("LLM_FALLBACKS", "default"),
+                timeout: Duration::from_secs(num("LLM_TIMEOUT_SECS", 20)),
+                provider,
+            },
+            voice: VoiceConfig {
+                tts_provider: var_or("TTS_PROVIDER", "ElevenLabs"),
+                // Default ElevenLabs voice with slightly slow speed and high stability:
+                // VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY
+                voice: var_or("KEEPER_VOICE", "UgBBYS2sOqTuMpoF3BR0-flash_v2_5-0.95_0.75_0.8"),
+                echo_voice: var("ECHO_VOICE"),
+                transcription_provider: var_or("TRANSCRIPTION_PROVIDER", "Deepgram"),
+                speech_model: var("SPEECH_MODEL"),
+                language: var_or("LANGUAGE", "en-US"),
+            },
+            limits: Limits {
+                max_call: Duration::from_secs(num("MAX_CALL_SECS", 420)),
+                max_calls_per_caller_per_day: num("MAX_CALLS_PER_CALLER_PER_DAY", 12),
+                max_concurrent_calls: num("MAX_CONCURRENT_CALLS", 8),
+                max_turns_per_call: num("MAX_TURNS_PER_CALL", 60),
+                silence_nudge_after: Duration::from_secs(num("SILENCE_NUDGE_SECS", 18)),
+                allowed_prefixes: var("ALLOWED_CALLER_PREFIXES")
+                    .map(|v| v.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect())
+                    .unwrap_or_default(),
+                filler_after: Duration::from_millis(num("FILLER_AFTER_MS", 1800)),
+                speech_chars_per_sec: num("SPEECH_CHARS_PER_SEC", 14.0),
+            },
+            data_dir: PathBuf::from(var_or("DATA_DIR", "./data")),
+        }
+    }
+
+    /// The WebSocket URL Twilio should connect to.
+    pub fn ws_url(&self) -> String {
+        let base = self
+            .public_url
+            .replacen("https://", "wss://", 1)
+            .replacen("http://", "ws://", 1);
+        format!("{base}/ws")
+    }
+
+    /// A config suitable for tests and the offline text harness.
+    pub fn for_tests(data_dir: PathBuf) -> Config {
+        Config {
+            bind: "127.0.0.1:0".into(),
+            public_url: "https://lamp.test".into(),
+            twilio_auth_token: Some("test-auth-token".into()),
+            skip_signature_validation: false,
+            server_secret: "test-secret".into(),
+            llm: LlmConfig {
+                provider: "mock".into(),
+                api_key: None,
+                model: "mock".into(),
+                base_url: String::new(),
+                effort: "low".into(),
+                max_tokens: 256,
+                fallbacks: "off".into(),
+                timeout: Duration::from_secs(5),
+            },
+            voice: VoiceConfig {
+                tts_provider: "ElevenLabs".into(),
+                voice: "keeper".into(),
+                echo_voice: Some("echo".into()),
+                transcription_provider: "Deepgram".into(),
+                speech_model: None,
+                language: "en-US".into(),
+            },
+            limits: Limits {
+                max_call: Duration::from_secs(300),
+                max_calls_per_caller_per_day: 3,
+                max_concurrent_calls: 2,
+                max_turns_per_call: 50,
+                silence_nudge_after: Duration::from_secs(3600),
+                allowed_prefixes: vec![],
+                filler_after: Duration::from_secs(60),
+                speech_chars_per_sec: 100_000.0,
+            },
+            data_dir,
+        }
+    }
+}
+
+fn ephemeral_secret() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for _ in 0..4 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+        );
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
