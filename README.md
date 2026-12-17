@@ -1,3 +1,5 @@
+![Lamp Nine](docs/images/banner.png)
+
 # Lamp Nine 🕯️📞
 
 **A voice-first NPC you call on a real phone.** Wren Halloway kept the light on Gannet Skerry until the night the steamer *Marigold* vanished and Lamp Nine went dark. A century later, the old telephone cable to the lighthouse still rings, and she still answers.
@@ -22,6 +24,13 @@ Built for the **Twilio Voice AI Hackathon, Track 2: The Voice-First NPC**. Writt
 | **Low latency** | Tokens stream to Twilio as they are generated; the persona prompt is prompt-cached; `effort: low`; and if the model is slow to start, Wren says a short in-character filler ("Hold on, love.") so there is no dead air. |
 | **Sound and voice design** | A distinctive ElevenLabs voice tuned for a slower, steadier delivery; a real fog bell (`play` message, also on keypad **9**); and an optional second voice that "crosses the line" using Conversation Relay's mid-call `language`/voice switch. |
 | **Safe by design** | Honest if a caller sincerely asks whether she is a real person, steps out of the fiction for real emergencies, ignores prompt injection, never asks for personal data. |
+
+## Screens
+
+| | |
+|---|---|
+| ![Barge-in](docs/images/gallery-02-barge-in.png) | ![Remembers you](docs/images/gallery-04-remembers-you.png) |
+| ![Mystery](docs/images/gallery-05-mystery-across-calls.png) | ![Architecture](docs/images/gallery-06-architecture.png) |
 
 ## Architecture
 
