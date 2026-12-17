@@ -89,8 +89,11 @@ async fn serve(cfg: Config) -> anyhow::Result<()> {
 }
 
 async fn chat(mut cfg: Config, caller: String) -> anyhow::Result<()> {
-    if cfg.llm.provider == "anthropic" && cfg.llm.api_key.is_none() {
-        eprintln!("(no ANTHROPIC_API_KEY set: using the offline mock Keeper)");
+    if cfg.llm.provider != "mock" && cfg.llm.api_key.is_none() {
+        eprintln!(
+            "(no API key set for LLM_PROVIDER={}: using the offline mock Keeper)",
+            cfg.llm.provider
+        );
         cfg.llm.provider = "mock".into();
     }
     cfg.limits.filler_after = cfg

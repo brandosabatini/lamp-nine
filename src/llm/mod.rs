@@ -1,9 +1,11 @@
 //! LLM abstraction. The session engine only needs "stream text for this
 //! conversation, and tell me the final content blocks", so providers are
-//! swappable (Anthropic in production, a scripted mock in tests and offline).
+//! swappable (Anthropic or Gemini/OpenAI-compatible in production, a scripted mock
+//! in tests and offline).
 
 pub mod anthropic;
 pub mod mock;
+pub mod openai_compat;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};

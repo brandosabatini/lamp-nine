@@ -24,7 +24,7 @@ pub struct Config {
 
 #[derive(Clone, Debug)]
 pub struct LlmConfig {
-    /// `anthropic` or `mock`.
+    /// `anthropic`, `gemini`, `openai` (any Chat Completions server) or `mock`.
     pub provider: String,
     pub api_key: Option<String>,
     pub model: String,
@@ -79,6 +79,23 @@ fn num<T: std::str::FromStr>(name: &str, default: T) -> T {
     var(name).and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
+/// Default model per provider. Gemini's default is on Google's free tier.
+pub fn default_model(provider: &str) -> &'static str {
+    match provider {
+        "gemini" => "gemini-3.8-flash",
+        "openai" => "gpt-5-mini",
+        _ => "claude-opus-5-5",
+    }
+}
+
+pub fn default_base_url(provider: &str) -> &'static str {
+    match provider {
+        "gemini" => crate::llm::openai_compat::GEMINI_BASE_URL,
+        "openai" => crate::llm::openai_compat::OPENAI_BASE_URL,
+        _ => "https://api.anthropic.com",
+    }
+}
+
 impl Config {
     pub fn from_env() -> Config {
         let provider = var_or("LLM_PROVIDER", "anthropic");
@@ -92,9 +109,15 @@ impl Config {
                 ephemeral_secret()
             }),
             llm: LlmConfig {
-                api_key: var("ANTHROPIC_API_KEY"),
-                model: var_or("LLM_MODEL", "claude-opus-5-5"),
-                base_url: var_or("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+                api_key: var("LLM_API_KEY").or_else(|| match provider.as_str() {
+                    "gemini" => var("GEMINI_API_KEY"),
+                    "openai" => var("OPENAI_API_KEY"),
+                    _ => var("ANTHROPIC_API_KEY"),
+                }),
+                model: var("LLM_MODEL").unwrap_or_else(|| default_model(&provider).to_string()),
+                base_url: var("LLM_BASE_URL")
+                    .or_else(|| (provider == "anthropic").then(|| var("ANTHROPIC_BASE_URL")).flatten())
+                    .unwrap_or_else(|| default_base_url(&provider).to_string()),
                 effort: var_or("LLM_EFFORT", "low"),
                 max_tokens: num("LLM_MAX_TOKENS", 1024),
                 fallbacks: var_or("LLM_FALLBACKS", "default"),
