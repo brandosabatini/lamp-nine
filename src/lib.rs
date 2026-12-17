@@ -22,11 +22,11 @@ pub fn build_llm(cfg: &config::Config) -> anyhow::Result<Arc<dyn llm::Llm>> {
         "anthropic" => Ok(Arc::new(llm::anthropic::AnthropicLlm::new(
             cfg.llm.clone(),
         )?)),
-        "gemini" | "openai" => Ok(Arc::new(llm::openai_compat::OpenAiCompatLlm::new(
+        "gemini" | "groq" | "openai" => Ok(Arc::new(llm::openai_compat::OpenAiCompatLlm::new(
             cfg.llm.clone(),
         )?)),
         other => anyhow::bail!(
-            "unknown LLM_PROVIDER {other:?} (expected anthropic, gemini, openai or mock)"
+            "unknown LLM_PROVIDER {other:?} (expected anthropic, gemini, groq, openai or mock)"
         ),
     }
 }

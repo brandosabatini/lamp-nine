@@ -1,7 +1,7 @@
 //! OpenAI-compatible Chat Completions client (raw HTTP + SSE).
 //!
 //! Used for `LLM_PROVIDER=gemini` (Google's free-tier Gemini API through its
-//! OpenAI compatibility endpoint) and `LLM_PROVIDER=openai` (any server that
+//! OpenAI compatibility endpoint), `LLM_PROVIDER=groq` (Groq's free tier) and `LLM_PROVIDER=openai` (any server that
 //! speaks Chat Completions: OpenAI, Groq, OpenRouter, a local Ollama...).
 //!
 //! The session engine keeps history in Messages API shape (content blocks with
@@ -24,6 +24,7 @@ use tokio::sync::mpsc;
 
 pub const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
 pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+pub const GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
 
 pub struct OpenAiCompatLlm {
     http: reqwest::Client,
@@ -34,7 +35,7 @@ impl OpenAiCompatLlm {
     pub fn new(cfg: LlmConfig) -> anyhow::Result<Self> {
         if cfg.api_key.is_none() {
             bail!(
-                "no API key for LLM_PROVIDER={} (set GEMINI_API_KEY, or LLM_API_KEY)",
+                "no API key for LLM_PROVIDER={} (set LLM_API_KEY)",
                 cfg.provider
             );
         }

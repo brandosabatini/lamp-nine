@@ -6,7 +6,7 @@
 
 Every call is improvised. Wren remembers you between calls: your name, what you told her, what you uncovered last time. Across several calls, callers help her piece together six fragments of what really happened that night, until someone finally gives her the ending she has been waiting for.
 
-Built for the **Twilio Voice AI Hackathon, Track 2: The Voice-First NPC**. Written in **Rust** (axum + tokio) on **Twilio Conversation Relay**, with a swappable LLM brain: **Anthropic Claude**, or **Google Gemini on its free tier** so anyone can run it at zero cost.
+Built for the **Twilio Voice AI Hackathon, Track 2: The Voice-First NPC**. Written in **Rust** (axum + tokio) on **Twilio Conversation Relay**, with a swappable LLM brain: **Anthropic Claude**, or the free tiers of **Google Gemini** or **Groq**, so anyone can run it at zero cost.
 
 > 📞 **Call Wren:** `+1 (XXX) XXX-XXXX` (judges: see the Devpost page for the live number)
 > 🎬 **Demo video:** _link_
@@ -71,7 +71,7 @@ flowchart LR
 | `src/session.rs` | The real-time engine: streaming, tools, barge-in, filler, silence nudges, time limit, failure handling |
 | `src/persona.rs` | Wren's prompt, the six fragments, greetings, in-character failure lines, tool schemas |
 | `src/llm/anthropic.rs` | Claude Messages API over raw HTTP + SSE (prompt caching, effort, refusal fallbacks) |
-| `src/llm/openai_compat.rs` | Gemini (free tier) and any OpenAI-compatible server over Chat Completions + SSE; translates tool calls both ways and replays Gemini thought signatures |
+| `src/llm/openai_compat.rs` | Gemini and Groq (free tiers) and any OpenAI-compatible server over Chat Completions + SSE; translates tool calls both ways and replays Gemini thought signatures |
 | `src/llm/mock.rs` | Deterministic offline "LLM" for tests and the text harness |
 | `src/memory.rs` | The caller logbook (atomic JSON writes, bounded lists, right-to-be-forgotten) |
 | `src/security.rs` | Twilio signature validation, session tickets, caller hashing, admission control |
@@ -83,7 +83,7 @@ flowchart LR
 ### 1. Talk to Wren in your terminal (no phone minutes)
 
 ```bash
-LLM_PROVIDER=gemini GEMINI_API_KEY=... cargo run -- chat   # free Gemini tier
+LLM_PROVIDER=gemini LLM_API_KEY=... cargo run -- chat   # free Gemini tier (or LLM_PROVIDER=groq)
 cargo run -- chat                       # uses Claude if ANTHROPIC_API_KEY is set
 LLM_PROVIDER=mock cargo run -- chat     # fully offline, scripted Keeper
 cargo run -- chat --caller +15550001234 # pretend to be a different caller
@@ -93,16 +93,18 @@ Type to speak. `/interrupt` cuts her off, `/dtmf 9` rings the bell, `/quit` hang
 
 ### 2. Put her on a phone line
 
-Requirements: a Twilio account **upgraded with the hackathon promo code** (Conversation Relay is not available on trial accounts), a Twilio phone number, an LLM key (a free [Gemini API key](https://aistudio.google.com/apikey) works, or Anthropic), and a public HTTPS URL (ngrok, Fly.io, Render, any container host).
+Requirements: a Twilio account **upgraded with the hackathon promo code** (Conversation Relay is not available on trial accounts), a Twilio phone number, an LLM key (free: [Gemini](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys); or Anthropic), and a public HTTPS URL (ngrok, Fly.io, Render, any container host).
 
 ```bash
-cp .env.example .env    # fill in PUBLIC_URL, TWILIO_AUTH_TOKEN, SERVER_SECRET, GEMINI_API_KEY
+cp .env.example .env    # fill in PUBLIC_URL, TWILIO_AUTH_TOKEN, SERVER_SECRET, LLM_PROVIDER, LLM_API_KEY
 set -a; source .env; set +a
 cargo run --release -- serve
 # local dev: ngrok http 8080, then set PUBLIC_URL to the https ngrok URL
 ```
 
 In the Twilio Console: **Phone Numbers → your number → Voice Configuration → "A call comes in" → Webhook → `https://<PUBLIC_URL>/twiml` (HTTP POST)**. Call the number.
+
+**Free hosting on Render (no card):** Render dashboard → New → Blueprint → pick this repo. [`render.yaml`](render.yaml) sets everything up; Render asks only for `TWILIO_AUTH_TOKEN` and `LLM_API_KEY`, and fills in the public URL itself. Free services sleep after 15 idle minutes, and Twilio won't wait a minute for a wake-up, so point a free uptime pinger (for example cron-job.org) at `https://<your-app>.onrender.com/healthz` every 10 minutes. Caller memory lives on the free plan's temporary disk, so it resets on redeploys.
 
 Docker: `docker build -t lamp-nine . && docker run -p 8080:8080 --env-file .env -v lamp-data:/data lamp-nine`.
 
@@ -120,8 +122,9 @@ All configuration is environment variables; see [`.env.example`](.env.example). 
 
 | Variable | Default | |
 |---|---|---|
-| `LLM_PROVIDER` | `anthropic` | `gemini` (free tier), `anthropic`, `openai` (any Chat Completions server, with `LLM_BASE_URL`), or `mock` |
-| `LLM_MODEL` | per provider | `claude-opus-5-5`, `gemini-3.8-flash`, `gpt-5-mini` |
+| `LLM_PROVIDER` | `anthropic` | `gemini` or `groq` (free tiers), `anthropic`, `openai` (any Chat Completions server, with `LLM_BASE_URL`), or `mock` |
+| `LLM_API_KEY` | unset | Key for the chosen provider (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` also work) |
+| `LLM_MODEL` | per provider | `claude-opus-5-5`, `gemini-3.8-flash`, `openai/gpt-oss-120b`, `gpt-5-mini` |
 | `LLM_EFFORT` | `low` | Lower effort, faster first token |
 | `KEEPER_VOICE` | ElevenLabs `UgBBYS2sOqTuMpoF3BR0-flash_v2_5-0.95_0.75_0.8` | `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` |
 | `ECHO_VOICE` | unset | Second voice for "crossed line" moments |

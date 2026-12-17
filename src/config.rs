@@ -24,7 +24,7 @@ pub struct Config {
 
 #[derive(Clone, Debug)]
 pub struct LlmConfig {
-    /// `anthropic`, `gemini`, `openai` (any Chat Completions server) or `mock`.
+    /// `anthropic`, `gemini`, `groq`, `openai` (any Chat Completions server) or `mock`.
     pub provider: String,
     pub api_key: Option<String>,
     pub model: String,
@@ -83,6 +83,7 @@ fn num<T: std::str::FromStr>(name: &str, default: T) -> T {
 pub fn default_model(provider: &str) -> &'static str {
     match provider {
         "gemini" => "gemini-3.8-flash",
+        "groq" => "openai/gpt-oss-120b",
         "openai" => "gpt-5-mini",
         _ => "claude-opus-5-5",
     }
@@ -92,6 +93,7 @@ pub fn default_base_url(provider: &str) -> &'static str {
     match provider {
         "gemini" => crate::llm::openai_compat::GEMINI_BASE_URL,
         "openai" => crate::llm::openai_compat::OPENAI_BASE_URL,
+        "groq" => crate::llm::openai_compat::GROQ_BASE_URL,
         _ => "https://api.anthropic.com",
     }
 }
@@ -100,8 +102,13 @@ impl Config {
     pub fn from_env() -> Config {
         let provider = var_or("LLM_PROVIDER", "anthropic");
         Config {
-            bind: var_or("BIND", "0.0.0.0:8080"),
-            public_url: var_or("PUBLIC_URL", "http://localhost:8080").trim_end_matches('/').to_string(),
+            // PORT and RENDER_EXTERNAL_URL are set automatically by hosts such as Render.
+            bind: var("BIND").unwrap_or_else(|| format!("0.0.0.0:{}", var_or("PORT", "8080"))),
+            public_url: var("PUBLIC_URL")
+                .or_else(|| var("RENDER_EXTERNAL_URL"))
+                .unwrap_or_else(|| "http://localhost:8080".into())
+                .trim_end_matches('/')
+                .to_string(),
             twilio_auth_token: var("TWILIO_AUTH_TOKEN"),
             skip_signature_validation: var("SKIP_SIGNATURE_VALIDATION").is_some_and(|v| v == "true"),
             server_secret: var("SERVER_SECRET").unwrap_or_else(|| {
@@ -112,6 +119,7 @@ impl Config {
                 api_key: var("LLM_API_KEY").or_else(|| match provider.as_str() {
                     "gemini" => var("GEMINI_API_KEY"),
                     "openai" => var("OPENAI_API_KEY"),
+                    "groq" => var("GROQ_API_KEY"),
                     _ => var("ANTHROPIC_API_KEY"),
                 }),
                 model: var("LLM_MODEL").unwrap_or_else(|| default_model(&provider).to_string()),

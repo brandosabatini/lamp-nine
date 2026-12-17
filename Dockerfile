@@ -10,8 +10,8 @@ RUN cargo build --release --bin lamp-nine
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/target/release/lamp-nine /usr/local/bin/lamp-nine
-ENV BIND=0.0.0.0:8080 DATA_DIR=/data
-VOLUME /data
+RUN mkdir -p /data && chown nobody /data
+ENV DATA_DIR=/data
 EXPOSE 8080
 USER nobody
 CMD ["lamp-nine", "serve"]
