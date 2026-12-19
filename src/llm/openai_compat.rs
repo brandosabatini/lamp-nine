@@ -112,9 +112,11 @@ impl OpenAiCompatLlm {
                 return Ok(resp);
             }
             let text = resp.text().await.unwrap_or_default();
-            let retryable = status.as_u16() == 429 || status.as_u16() == 503;
+            // A bad key fails on every model; anything else (rate limit, a
+            // model that rejects a parameter, an outage) may work on the next.
+            let retryable = !matches!(status.as_u16(), 401 | 403);
             if retryable && attempt + 1 < n {
-                tracing::warn!(%model, %status, "model busy, trying the next one");
+                tracing::warn!(%model, %status, body = %text.chars().take(200).collect::<String>(), "model failed, trying the next one");
                 continue;
             }
             bail!(
