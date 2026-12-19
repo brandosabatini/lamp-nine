@@ -12,7 +12,7 @@ services:
       - key: TWILIO_AUTH_TOKEN
         sync: false
       - key: LLM_PROVIDER
-        value: gemini # or groq, anthropic, openai
+        value: groq # or gemini, anthropic, openai
       - key: LLM_API_KEY
         sync: false
       - key: LLM_EFFORT
