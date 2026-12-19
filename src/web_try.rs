@@ -65,7 +65,17 @@ pub async fn page() -> Response {
     if !enabled() {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
-    Html(PAGE).into_response()
+    // Cross-origin isolation lets the in-browser voice use several CPU threads,
+    // which makes it several times faster on machines without WebGPU.
+    // `credentialless` still allows the CDN and model downloads.
+    (
+        [
+            ("cross-origin-opener-policy", "same-origin"),
+            ("cross-origin-embedder-policy", "credentialless"),
+        ],
+        Html(PAGE),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
