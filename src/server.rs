@@ -5,6 +5,7 @@
 //! * `GET  /ws`          Conversation Relay WebSocket (one session per call).
 //! * `POST /call-ended`  `<Connect action>` callback.
 //! * `GET  /assets/fog-bell.wav`  the bell the Keeper rings.
+//! * `GET  /` (a short landing page for people who open the URL)
 //! * `GET  /healthz`
 
 use crate::{
@@ -54,6 +55,7 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route("/", get(home))
         .route("/healthz", get(|| async { "ok" }))
         .route("/twiml", post(twiml))
         .route("/call-ended", post(call_ended))
@@ -262,4 +264,16 @@ pub async fn handle_socket(deps: Deps, socket: WebSocket) {
     reader.abort();
     let _ = writer.await;
     tracing::info!(turns = report.turns, ended_by = %report.ended_by, "socket closed");
+}
+
+async fn home() -> axum::response::Html<&'static str> {
+    axum::response::Html(
+        "<!doctype html><meta charset=utf-8><title>Lamp Nine</title>\
+         <body style=\"font-family:Georgia,serif;max-width:36em;margin:4em auto;line-height:1.5\">\
+         <h1>Lamp Nine is lit</h1>\
+         <p>This is the voice server for <b>Lamp Nine</b>, a phone-call mystery built on \
+         Twilio Conversation Relay. There is nothing to see in a browser: call the phone \
+         number to talk to Wren, the keeper of the lighthouse.</p>\
+         <p><a href=\"https://github.com/brandosabatini/lamp-nine\">Source code</a></p>",
+    )
 }
