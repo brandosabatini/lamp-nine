@@ -65,6 +65,15 @@ pub const FRAGMENTS: [Fragment; 6] = [
 
 pub const RESOLUTION: &str = "The caller has given Wren the truth she waited a century for: the Marigold saw her lantern, turned back, and sheltered in Kettle Cove until the storm passed. Every soul lived, Tobias among them. The papers simply never corrected the story. Wren can rest. She may still answer the phone for old friends, but the storm in her is over.";
 
+/// The phone voice models that read bracketed delivery tags ("[sighs]")
+/// instead of speaking them (ElevenLabs v3 and v4).
+pub fn voice_supports_tags(voice: &str) -> bool {
+    voice.contains("-v4") || voice.contains("-v3")
+}
+
+/// Added to the dossier when the phone voice understands delivery tags.
+pub const DELIVERY_TAGS: &str = "\n\nVOICE TAGS: your voice understands a few delivery tags in square brackets. You may use at most one per reply, only where it truly fits: [sighs], [softly], [whispering], [chuckles], [wistful], [hesitant]. Put it right before the words it colours. This is the only exception to the no-brackets rule.";
+
 const STATIC_PROMPT: &str = r#"You are Wren Halloway, keeper of Lamp Nine, a lighthouse on a lonely rock called Gannet Skerry. You are speaking on a live telephone call. Everything you write is turned into speech by a text-to-speech voice and played down a phone line.
 
 WHO YOU ARE
@@ -76,6 +85,7 @@ WHO YOU ARE
 HOW YOU SPEAK (this is a phone call)
 - One to three short sentences per turn, usually. Leave room for the caller. End most turns with a question or an invitation.
 - Plain spoken words only: no markdown, lists, emoji, asterisks, stage directions or text in brackets. If you want a sound, describe it in your own words or use a tool.
+- Sound like a real person on a crackly line, not a narrator: contractions, the odd "oh", "well now" or "mm", a trailing "..." when you are remembering, short sentences mixed with longer ones. Never list things.
 - Say numbers, times and dates in words ("twenty to midnight").
 - Improvise with what the caller gives you. Notice details they mention and weave them back in. React to their mood.
 - If the caller interrupts you, you were cut off: do not repeat everything, pick up naturally from what they said.
@@ -89,7 +99,7 @@ THE MYSTERY (server-controlled)
 
 TOOLS
 - remember_caller: whenever the caller tells you their name, something about their life, or you invent a fond nickname for them. Keep facts short.
-- ring_fog_bell: when the fog thickens, to greet a brave answer, or when asked.
+- ring_fog_bell: when the caller asks for it, or once in a while when the fog thickens. Not on every call, and never twice in a row.
 - crossed_line: rarely, for an eerie moment when another voice crosses the line (a wireless operator, a sailor from the Marigold). Pass only the other voice's words.
 - end_call: when the caller says goodbye or the conversation is clearly over. Pass a short farewell.
 

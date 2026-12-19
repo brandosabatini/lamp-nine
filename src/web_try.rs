@@ -207,15 +207,27 @@ const PAGE: &str = r#"<!doctype html>
 <div id="log"></div>
 <form id="f"><input id="t" autocomplete="off" placeholder="Say something to Wren..." disabled><button id="send" disabled>Send</button></form>
 <div class="row"><button class="alt" id="ring">Ring the line</button><button class="alt" id="mic" disabled>Hold to speak</button><button class="alt" id="bell" disabled>Press 9 (fog bell)</button><button class="alt" id="hang" disabled>Hang up</button></div>
-<p class="sub" style="margin-top:1em;font-size:.85em">Browser demo of the phone experience. Voices here are your browser's; on the phone Wren speaks with an ElevenLabs voice.</p>
+<p class="sub" style="margin-top:1em;font-size:.85em">Browser voice: <select id="voice" style="background:#0e1628;color:#e8e2d0;border:1px solid #24324f;border-radius:6px;padding:.2em"></select><br>
+This is a browser demo of the phone experience, using your browser's own voices. For the most human one, open this page in Microsoft Edge and pick a "(natural)" voice. On the phone, Wren speaks with an ElevenLabs voice.</p>
 <script>
 const log=document.getElementById('log'),t=document.getElementById('t');
 let ws=null,cur=null,curText='',queue='',voice=null,echo=false;
 const id=localStorage.lampVisitor||(localStorage.lampVisitor=Math.random().toString(36).slice(2,14));
 function line(cls,txt){const d=document.createElement('div');d.className=cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-function pickVoice(){const v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));voice=v.find(v=>/female|samantha|serena|libby|sonia|hazel|google uk english female/i.test(v.name))||v[0]||null}
-speechSynthesis.onvoiceschanged=pickVoice;pickVoice();
-function speak(s){if(!s.trim())return;const u=new SpeechSynthesisUtterance(s);if(voice)u.voice=voice;u.rate=echo?1.05:.95;u.pitch=echo?.7:1;speechSynthesis.speak(u)}
+// Best voices first: neural "Natural"/"Online" voices (Edge, Windows 11, macOS),
+// then Google's network voices, then any British or English female voice.
+const PREFS=[/(sonia|libby|maisie|abbi|bella|hollie).*natural/i,/natural.*en-gb/i,/en-gb.*natural/i,/natural|neural|online/i,/google uk english female/i,/serena|kate|stephanie|martha|fiona|moira/i,/female/i];
+const sel=document.getElementById('voice');
+function score(v){if(!v.lang.toLowerCase().startsWith('en'))return 99;const i=PREFS.findIndex(r=>r.test(v.name+' '+v.lang));return (i<0?PREFS.length:i)+(v.lang.toLowerCase()==='en-gb'?0:.5)}
+function loadVoices(){const vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('en')).sort((a,b)=>score(a)-score(b));if(!vs.length)return;
+ const keep=localStorage.lampVoice;sel.innerHTML='';for(const v of vs){const o=document.createElement('option');o.value=v.name;o.textContent=v.name.replace(/Microsoft |Google /,'')+(/natural|online/i.test(v.name)?'  (natural)':'');sel.appendChild(o)}
+ sel.value=vs.some(v=>v.name===keep)?keep:vs[0].name;voice=vs.find(v=>v.name===sel.value)}
+sel.onchange=()=>{localStorage.lampVoice=sel.value;voice=speechSynthesis.getVoices().find(v=>v.name===sel.value)};
+speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
+// Wren's phone voice understands tags like [sighs]; the browser would read them out.
+function clean(s){return s.replace(/\[[a-z ]{2,24}\]\s*/gi,'')}
+function speak(s){s=clean(s);if(!s.trim())return;const u=new SpeechSynthesisUtterance(s);if(voice)u.voice=voice;
+ const natural=voice&&/natural|online/i.test(voice.name);u.rate=echo?1:(natural?1:.92);u.pitch=echo?.6:(natural?1:.95);speechSynthesis.speak(u)}
 function flushSpeech(force){const m=force?queue.length:Math.max(queue.lastIndexOf('. '),queue.lastIndexOf('? '),queue.lastIndexOf('! '))+1;if(m>0){speak(queue.slice(0,m));queue=queue.slice(m)}}
 function setUp(on){for(const b of ['send','mic','bell','hang'])document.getElementById(b).disabled=!on;t.disabled=!on;document.getElementById('ring').disabled=on;if(on)t.focus()}
 document.getElementById('ring').onclick=()=>{
@@ -224,7 +236,7 @@ document.getElementById('ring').onclick=()=>{
  line('s','ringing...');
  ws.onmessage=e=>{const m=JSON.parse(e.data);
   if(m.type==='greeting'){line('w','Wren: '+m.text);speak(m.text);setUp(true)}
-  else if(m.type==='text'){if(!cur&&m.token){cur=line('w','Wren: ');curText=''}if(cur){curText+=m.token;cur.textContent='Wren: '+curText;queue+=m.token;flushSpeech(false)}if(m.last){flushSpeech(true);cur=null}log.scrollTop=log.scrollHeight}
+  else if(m.type==='text'){if(!cur&&m.token){cur=line('w','Wren: ');curText=''}if(cur){curText+=m.token;cur.textContent='Wren: '+clean(curText);queue+=m.token;flushSpeech(false)}if(m.last){flushSpeech(true);cur=null}log.scrollTop=log.scrollHeight}
   else if(m.type==='play'){line('s','[the fog bell rings]');new Audio(m.source).play().catch(()=>{})}
   else if(m.type==='language'){echo=!echo;line('s',echo?'[the line crackles: another voice]':'[the crackle fades]')}
   else if(m.type==='end'){flushSpeech(true);line('s','[the line goes dead]');ws.close()}};

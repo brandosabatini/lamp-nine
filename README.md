@@ -132,8 +132,8 @@ All configuration is environment variables; see [`.env.example`](.env.example). 
 | `LLM_MAX_HISTORY` | `16` on Groq, else all | Send only the last N messages, to fit small free-tier token limits |
 | `TRY_PAGE` | `off` | `on` serves the browser demo at `/try` |
 | `LLM_EFFORT` | `low` | Lower effort, faster first token |
-| `KEEPER_VOICE` | ElevenLabs `UgBBYS2sOqTuMpoF3BR0-flash_v2_5-0.95_0.75_0.8` | `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` |
-| `ECHO_VOICE` | unset | Second voice for "crossed line" moments |
+| `KEEPER_VOICE` | ElevenLabs Lily on v4, `pFZP5JQG7iQjIQuC4Bku-v4-1.0_0.45_0.8` | `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY`. On v3/v4 voices Wren may use one delivery tag per reply (`[sighs]`, `[softly]`...) |
+| `ECHO_VOICE` | ElevenLabs Bill on v4 | Second voice for "crossed line" moments |
 | `FILLER_AFTER_MS` | `1800` | Say a filler if no words yet |
 | `SILENCE_NUDGE_SECS` | `18` | Wren checks on a silent caller, then hangs up gently |
 | `MAX_CALL_SECS` | `420` | In-character wrap-up 45 s before the limit |

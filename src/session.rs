@@ -126,11 +126,14 @@ impl Session {
     async fn start(deps: Deps, setup: &Setup, out: mpsc::Sender<Outgoing>) -> Session {
         let caller_id = security::caller_id(&deps.cfg.server_secret, &setup.from);
         let record = deps.memory.load(&caller_id).await;
-        let system_dynamic = persona::dossier(
+        let mut system_dynamic = persona::dossier(
             &record,
             security::now_secs(),
             deps.cfg.limits.max_call.as_secs() / 60,
         );
+        if persona::voice_supports_tags(&deps.cfg.voice.voice) {
+            system_dynamic.push_str(persona::DELIVERY_TAGS);
+        }
         // Count the call now; the dossier above was built from the previous state.
         let record = deps
             .memory

@@ -79,6 +79,9 @@ fn num<T: std::str::FromStr>(name: &str, default: T) -> T {
     var(name).and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
+pub const DEFAULT_KEEPER_VOICE: &str = "pFZP5JQG7iQjIQuC4Bku-v4-1.0_0.45_0.8";
+pub const DEFAULT_ECHO_VOICE: &str = "pqHfZKP75CvOlQylNhV4-v4-1.0_0.3_0.75";
+
 /// Default model per provider. Gemini's default is on Google's free tier.
 pub fn default_model(provider: &str) -> &'static str {
     match provider {
@@ -135,10 +138,12 @@ impl Config {
             },
             voice: VoiceConfig {
                 tts_provider: var_or("TTS_PROVIDER", "ElevenLabs"),
-                // Default ElevenLabs voice with slightly slow speed and high stability:
-                // VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY
-                voice: var_or("KEEPER_VOICE", "UgBBYS2sOqTuMpoF3BR0-flash_v2_5-0.95_0.75_0.8"),
-                echo_voice: var("ECHO_VOICE"),
+                // VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY. Lily (warm, British,
+                // middle-aged) on ElevenLabs v4, with lower stability for a more
+                // expressive, human delivery (v4 requires speed 1.0).
+                voice: var_or("KEEPER_VOICE", DEFAULT_KEEPER_VOICE),
+                // Bill (old, American) for the ghostly voices on a crossed line.
+                echo_voice: var("ECHO_VOICE").or_else(|| Some(DEFAULT_ECHO_VOICE.into())),
                 transcription_provider: var_or("TRANSCRIPTION_PROVIDER", "Deepgram"),
                 speech_model: var("SPEECH_MODEL"),
                 language: var_or("LANGUAGE", "en-US"),
