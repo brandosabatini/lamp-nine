@@ -43,7 +43,7 @@ A real Twilio Voice JS SDK dial-in for the browser page, more keepers on more li
 **Built with:** rust, tokio, axum, twilio, conversation-relay, elevenlabs, deepgram, groq, anthropic, claude, gemini, render, websockets
 
 ### Try it
-Call Wren: **phone number coming soon**. Or talk to her in your browser: https://lamp-nine.onrender.com/try (Chrome or Edge, allow the microphone). Code: https://github.com/brandosabatini/lamp-nine (MIT)
+Call Wren: **phone number coming soon**. Or talk to her in your browser: https://lamp-nine.onrender.com/try (Chrome or Edge, allow the microphone; Wren's voice there is the open-source Kokoro model running in your browser). Code: https://github.com/brandosabatini/lamp-nine (MIT)
 
 ## Demo video script (target 2:30, hard limit under 3:00)
 

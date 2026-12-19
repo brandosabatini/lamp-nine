@@ -93,7 +93,7 @@ Type to speak. `/interrupt` cuts her off, `/dtmf 9` rings the bell, `/quit` hang
 
 ### 2. Talk to her in a browser
 
-With `TRY_PAGE=on`, the server also serves `/try`: a small page that runs the same session engine over a WebSocket, using the browser's own speech recognition and speech synthesis. It's handy for testing before a phone number exists, and as a fallback demo. `TRY_MAX_SESSIONS_PER_DAY` (default 25) keeps a public URL from draining a free LLM quota.
+With `TRY_PAGE=on`, the server also serves `/try`: a small page that runs the same session engine over a WebSocket, using the browser's speech recognition for listening and [Kokoro-82M](https://github.com/hexgrad/kokoro) (Apache 2.0, via [kokoro-js](https://www.npmjs.com/package/kokoro-js)) for Wren's voice. Kokoro runs inside the visitor's browser, on WebGPU when available and otherwise multi-threaded WebAssembly (the page is served cross-origin isolated for that), so the free server never does any speech work. The browser's built-in voice is the fallback. It's handy for testing before a phone number exists, and as a fallback demo. `TRY_MAX_SESSIONS_PER_DAY` (default 25) keeps a public URL from draining a free LLM quota.
 
 ### 3. Put her on a phone line
 
