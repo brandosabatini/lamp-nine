@@ -19,14 +19,16 @@ Dial the number and **Wren Halloway**, keeper of Lamp Nine on the rock of Gannet
 **Who it is for:** anyone who loves stories, interactive fiction and audio drama; a template for museums, escape rooms, theme parks and brands that want characters people can actually call.
 
 ### How we built it
-- **Twilio Conversation Relay** handles speech recognition (Deepgram), ElevenLabs text-to-speech, turn-taking and interruption detection. A personalised `welcomeGreeting` is generated before the call even connects, so returning callers are greeted by name with zero extra latency.
-- A **Rust** server (axum + tokio) speaks the Conversation Relay WebSocket protocol. Each call is a session actor that streams LLM tokens (**Anthropic Claude**, or **Google Gemini's free tier**) straight into Twilio `text` messages as they are generated.
+- **Twilio Conversation Relay** handles speech recognition (Deepgram), ElevenLabs text-to-speech (the warm British voice "Lily" on ElevenLabs v4, with delivery tags like `[sighs]` and `[whispering]` that Wren chooses herself), turn-taking and interruption detection. A second voice plays the ghosts on a crossed line. A personalised `welcomeGreeting` is generated before the call even connects, so returning callers are greeted by name with zero extra latency.
+- A **Rust** server (axum + tokio) speaks the Conversation Relay WebSocket protocol. Each call is a session actor that streams LLM tokens straight into Twilio `text` messages as they are generated. The brain is swappable with one setting: **open models on Groq's free tier** (the deployed version rotates between `gpt-oss-120b`, `qwen3.8-27b` and `gpt-oss-20b`, moving on whenever one is rate limited), **Anthropic Claude**, or **Google Gemini**.
 - **Interruptions:** on `interrupt`, the running generation is aborted at once and the conversation history is repaired with exactly what the caller heard (`utteranceUntilInterrupt`), so Wren picks up naturally instead of repeating herself. `ignoreBackchannel` means an "mm-hm" doesn't cut her off.
-- **Latency:** the persona prompt is prompt-cached, effort is set low, and if the first word is slow Wren covers it in character ("Hold on, love.").
+- **Latency:** reasoning effort is set low (and on Claude the persona prompt is prompt-cached), tokens stream as they are written, and if the first word is slow Wren covers it in character ("Hold on, love.").
 - **Tools drive the call:** `remember_caller`, `uncover_fragment`, `resolve_mystery`, `ring_fog_bell` (Twilio `play`), `crossed_line` (Twilio `language` message switching voice mid-call and back), `end_call` (Twilio `end` after the farewell plays).
 - **Server-authoritative story:** the model only ever sees the fragments the caller has uncovered, so it cannot spoil or invent the plot and cannot be talked into the ending.
 - **Safety and anti-fraud:** `X-Twilio-Signature` validation on every webhook and the WebSocket upgrade, HMAC session tickets bound to the CallSid, caller-prefix allow-list, per-caller daily caps, concurrency and call-length limits, phone numbers stored only as keyed hashes. Wren is honest if a caller sincerely asks whether she is real, and steps out of the story for real emergencies.
-- **Testing without phone minutes:** a text-mode harness (`lamp-nine chat`) runs the exact same session engine in a terminal, and 45 automated tests cover a full call over a real WebSocket, barge-in, fillers, silence, LLM outages, time limits and signature validation.
+- **Testing without phone minutes:** a text-mode harness (`lamp-nine chat`) runs the exact same session engine in a terminal, and 46 automated tests cover a full call over a real WebSocket, barge-in, fillers, silence, LLM outages, time limits and signature validation.
+- **Try it in a browser too:** `/try` runs the same session engine over a WebSocket with the browser's own speech recognition and voices, behind a daily cap so a public link can't drain the free quota.
+- **Runs free:** hosted on Render's free plan (it keeps itself awake so Twilio never hits a cold start) with Groq's free tier as the brain.
 - All audio (the bell and the video soundtrack) is synthesised from Rust code. No samples, no third-party music.
 
 ### Challenges
@@ -36,9 +38,12 @@ Making interruptions feel human: it is not enough to stop talking, the character
 A character people call back. A complete voice experience where no failure ever sounds like a failure.
 
 ### What's next
-A browser dial-in page (Twilio Voice JS SDK), more keepers on more lighthouses that know each other, multilingual callers using Conversation Relay language switching, and Twilio Conversation Memory for cross-channel recall (text Wren a postcard).
+A real Twilio Voice JS SDK dial-in for the browser page, more keepers on more lighthouses that know each other, multilingual callers using Conversation Relay language switching, and Twilio Conversation Memory for cross-channel recall (text Wren a postcard).
 
-**Built with:** rust, tokio, axum, twilio, conversation-relay, elevenlabs, deepgram, anthropic, claude
+**Built with:** rust, tokio, axum, twilio, conversation-relay, elevenlabs, deepgram, groq, anthropic, claude, gemini, render, websockets
+
+### Try it
+Call Wren: **phone number coming soon**. Or talk to her in your browser: https://lamp-nine.onrender.com/try (Chrome or Edge, allow the microphone). Code: https://github.com/brandosabatini/lamp-nine (MIT)
 
 ## Demo video script (target 2:30, hard limit under 3:00)
 
