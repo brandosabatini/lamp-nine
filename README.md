@@ -131,6 +131,7 @@ All configuration is environment variables; see [`.env.example`](.env.example). 
 | `LLM_MODEL` | per provider | `claude-opus-5-5`, `gemini-3.8-flash`, `gpt-5-mini`; for Groq a comma-separated list (`openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`) used in rotation, moving on when one is rate limited |
 | `LLM_MAX_HISTORY` | `16` on Groq, else all | Send only the last N messages, to fit small free-tier token limits |
 | `TRY_PAGE` | `off` | `on` serves the browser demo at `/try` |
+| `RECORD_CALLS` | `off` | `on` records calls on Twilio (both sides), e.g. for your own demo video. Leave it off for other callers |
 | `LLM_EFFORT` | `low` | Lower effort, faster first token |
 | `KEEPER_VOICE` | ElevenLabs Lily on v4, `pFZP5JQG7iQjIQuC4Bku-v4-1.0_0.45_0.8` | `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY`. On v3/v4 voices Wren may use one delivery tag per reply (`[sighs]`, `[softly]`...) |
 | `ECHO_VOICE` | ElevenLabs Bill on v4 | Second voice for "crossed line" moments |

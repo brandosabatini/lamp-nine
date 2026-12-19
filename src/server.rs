@@ -123,7 +123,7 @@ pub fn connect_twiml(cfg: &Config, greeting: &str, ticket: &str) -> String {
     format!(
         concat!(
             r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-            r#"<Response><Connect action="{action}">"#,
+            r#"<Response>{record}<Connect action="{action}">"#,
             r#"<ConversationRelay url="{ws}" welcomeGreeting="{greeting}" welcomeGreetingInterruptible="any" "#,
             r#"language="{lang}" ttsProvider="{tts}" voice="{voice}" transcriptionProvider="{stt}"{speech_model} "#,
             r#"interruptible="any" interruptSensitivity="medium" ignoreBackchannel="true" dtmfDetection="true" "#,
@@ -140,7 +140,18 @@ pub fn connect_twiml(cfg: &Config, greeting: &str, ticket: &str) -> String {
         stt = xml_escape(&v.transcription_provider),
         speech_model = speech_model,
         ticket = xml_escape(ticket),
+        record = if record_calls() {
+            // Both sides, including Wren's voice, so a demo call can be downloaded
+            // from the Twilio Console. Off by default: turn it on only for your own calls.
+            r#"<Start><Recording channels="dual" track="both" trim="trim-silence"/></Start>"#
+        } else {
+            ""
+        },
     )
+}
+
+fn record_calls() -> bool {
+    std::env::var("RECORD_CALLS").is_ok_and(|v| v.trim() == "on")
 }
 
 async fn twiml(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
