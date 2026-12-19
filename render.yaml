@@ -25,5 +25,9 @@ services:
         value: "4"
       - key: KEEP_AWAKE_MINS # self-ping so Twilio never hits a sleeping instance; 0 = off
         value: "10"
+      - key: TRY_PAGE # browser demo at /try; "off" to hide it
+        value: "on"
+      - key: TRY_MAX_SESSIONS_PER_DAY
+        value: "25"
       - key: RUST_LOG
         value: info

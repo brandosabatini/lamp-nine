@@ -29,6 +29,14 @@ pub const GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
 pub struct OpenAiCompatLlm {
     http: reqwest::Client,
     cfg: LlmConfig,
+    /// `LLM_MODEL` may list several models, comma separated. Requests start on
+    /// a rotating model and move to the next one on a rate-limit answer, so
+    /// free tiers with small per-model limits (Groq: 8K tokens a minute) can
+    /// carry a whole conversation.
+    models: Vec<String>,
+    next: std::sync::atomic::AtomicUsize,
+    /// Keep only the last N history messages (0 = all), to fit small limits.
+    max_history: usize,
 }
 
 impl OpenAiCompatLlm {
@@ -44,15 +52,37 @@ impl OpenAiCompatLlm {
             .connect_timeout(std::time::Duration::from_secs(5))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .build()?;
-        Ok(Self { http, cfg })
+        let models: Vec<String> = cfg
+            .model
+            .split(',')
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .collect();
+        if models.is_empty() {
+            bail!("LLM_MODEL is empty");
+        }
+        let default_history = if cfg.provider == "groq" { 16 } else { 0 };
+        let max_history = std::env::var("LLM_MAX_HISTORY")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(default_history);
+        Ok(Self {
+            http,
+            cfg,
+            models,
+            next: Default::default(),
+            max_history,
+        })
     }
 
-    pub fn body(&self, req: &LlmRequest, stream: bool) -> Value {
+    pub fn body(&self, req: &LlmRequest, stream: bool, model: &str) -> Value {
+        let mut messages = to_chat_messages(req);
+        trim_history(&mut messages, self.max_history);
         let mut body = json!({
-            "model": self.cfg.model,
+            "model": model,
             "max_tokens": self.cfg.max_tokens,
             "stream": stream,
-            "messages": to_chat_messages(req),
+            "messages": messages,
         });
         let tools = to_chat_tools(&req.tools);
         if !tools.is_empty() {
@@ -63,6 +93,37 @@ impl OpenAiCompatLlm {
             body["reasoning_effort"] = json!(self.cfg.effort);
         }
         body
+    }
+
+    /// Send the request, moving on to the next model when one is rate limited.
+    async fn send(&self, req: &LlmRequest, stream: bool) -> anyhow::Result<reqwest::Response> {
+        let n = self.models.len();
+        let start = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        for attempt in 0..n {
+            let model = &self.models[(start + attempt) % n];
+            let body = self.body(req, stream, model);
+            let resp = self
+                .request(&body)
+                .send()
+                .await
+                .context("sending request")?;
+            let status = resp.status();
+            if status.is_success() {
+                return Ok(resp);
+            }
+            let text = resp.text().await.unwrap_or_default();
+            let retryable = status.as_u16() == 429 || status.as_u16() == 503;
+            if retryable && attempt + 1 < n {
+                tracing::warn!(%model, %status, "model busy, trying the next one");
+                continue;
+            }
+            bail!(
+                "{} HTTP {status} ({model}): {}",
+                self.cfg.provider,
+                text.chars().take(500).collect::<String>()
+            );
+        }
+        unreachable!("models is never empty")
     }
 
     fn request(&self, body: &Value) -> reqwest::RequestBuilder {
@@ -84,21 +145,7 @@ impl Llm for OpenAiCompatLlm {
         req: LlmRequest,
         deltas: mpsc::Sender<String>,
     ) -> anyhow::Result<LlmResponse> {
-        let body = self.body(&req, true);
-        let resp = self
-            .request(&body)
-            .send()
-            .await
-            .context("sending request")?;
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
-            bail!(
-                "{} HTTP {status}: {}",
-                self.cfg.provider,
-                text.chars().take(500).collect::<String>()
-            );
-        }
+        let resp = self.send(&req, true).await?;
         let mut acc = ChatStreamAccumulator::default();
         let mut buf = String::new();
         let mut bytes = resp.bytes_stream();
@@ -130,13 +177,7 @@ impl Llm for OpenAiCompatLlm {
             messages: vec![super::user_text(user)],
             tools: json!([]),
         };
-        let body = self.body(&req, false);
-        let resp = self.request(&body).send().await?;
-        let status = resp.status();
-        let v: Value = resp.json().await?;
-        if !status.is_success() {
-            bail!("{} HTTP {status}: {v}", self.cfg.provider);
-        }
+        let v: Value = self.send(&req, false).await?.json().await?;
         Ok(v["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or_default()
@@ -176,6 +217,20 @@ fn block_text(content: &Value) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         _ => String::new(),
+    }
+}
+
+/// Drop the oldest messages (never the system prompt) until at most `max`
+/// remain, then keep dropping until the history starts on a plain user turn,
+/// so no tool result is left without its call.
+pub fn trim_history(messages: &mut Vec<Value>, max: usize) {
+    if max == 0 || messages.len() <= max + 1 {
+        return;
+    }
+    let excess = messages.len() - 1 - max;
+    messages.drain(1..1 + excess);
+    while messages.len() > 2 && messages[1]["role"] != "user" {
+        messages.remove(1);
     }
 }
 
@@ -485,6 +540,27 @@ mod tests {
     }
 
     #[test]
+    fn trims_history_to_a_user_turn() {
+        let mut m = vec![
+            json!({"role": "system", "content": "S"}),
+            json!({"role": "user", "content": "1"}),
+            json!({"role": "assistant", "content": null, "tool_calls": []}),
+            json!({"role": "tool", "content": "r"}),
+            json!({"role": "assistant", "content": "a"}),
+            json!({"role": "user", "content": "2"}),
+            json!({"role": "assistant", "content": "b"}),
+        ];
+        trim_history(&mut m, 4);
+        // Cutting to 4 would start on a tool result; it moves on to the user turn.
+        assert_eq!(m.len(), 3);
+        assert_eq!(m[0]["role"], "system");
+        assert_eq!(m[1]["content"], "2");
+        let mut short = m.clone();
+        trim_history(&mut short, 0);
+        assert_eq!(short, m);
+    }
+
+    #[test]
     fn request_body_shape() {
         let cfg = LlmConfig {
             provider: "gemini".into(),
@@ -503,7 +579,7 @@ mod tests {
             messages: vec![super::super::user_text("hi")],
             tools: crate::persona::tools(),
         };
-        let b = llm.body(&req, true);
+        let b = llm.body(&req, true, "gemini-3.8-flash");
         assert_eq!(b["model"], "gemini-3.8-flash");
         assert_eq!(b["reasoning_effort"], "low");
         assert_eq!(b["tools"][0]["type"], "function");

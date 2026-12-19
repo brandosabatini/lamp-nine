@@ -91,7 +91,11 @@ cargo run -- chat --caller +15550001234 # pretend to be a different caller
 
 Type to speak. `/interrupt` cuts her off, `/dtmf 9` rings the bell, `/quit` hangs up. Run it twice with the same `--caller` and she remembers you. This is the fastest way to iterate on the persona.
 
-### 2. Put her on a phone line
+### 2. Talk to her in a browser
+
+With `TRY_PAGE=on`, the server also serves `/try`: a small page that runs the same session engine over a WebSocket, using the browser's own speech recognition and speech synthesis. It's handy for testing before a phone number exists, and as a fallback demo. `TRY_MAX_SESSIONS_PER_DAY` (default 25) keeps a public URL from draining a free LLM quota.
+
+### 3. Put her on a phone line
 
 Requirements: a Twilio account **upgraded with the hackathon promo code** (Conversation Relay is not available on trial accounts), a Twilio phone number, an LLM key (free: [Gemini](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys); or Anthropic), and a public HTTPS URL (ngrok, Fly.io, Render, any container host).
 
@@ -108,13 +112,13 @@ In the Twilio Console: **Phone Numbers → your number → Voice Configuration �
 
 Docker: `docker build -t lamp-nine . && docker run -p 8080:8080 --env-file .env -v lamp-data:/data lamp-nine`.
 
-### 3. Tests
+### 4. Tests
 
 ```bash
 cargo test
 ```
 
-45 tests, including a full call over a real WebSocket using the same JSON Twilio sends, interruption handling, filler on slow models, silence handling, LLM outages, call time limits, server-authoritative story rules, Twilio signature validation against Twilio's documented test vector, and admission control. CI runs `fmt`, `clippy -D warnings` and the test suite.
+46 tests, including a full call over a real WebSocket using the same JSON Twilio sends, interruption handling, filler on slow models, silence handling, LLM outages, call time limits, server-authoritative story rules, Twilio signature validation against Twilio's documented test vector, and admission control. CI runs `fmt`, `clippy -D warnings` and the test suite.
 
 ## Configuration
 
@@ -124,7 +128,9 @@ All configuration is environment variables; see [`.env.example`](.env.example). 
 |---|---|---|
 | `LLM_PROVIDER` | `anthropic` | `gemini` or `groq` (free tiers), `anthropic`, `openai` (any Chat Completions server, with `LLM_BASE_URL`), or `mock` |
 | `LLM_API_KEY` | unset | Key for the chosen provider (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` also work) |
-| `LLM_MODEL` | per provider | `claude-opus-5-5`, `gemini-3.8-flash`, `openai/gpt-oss-120b`, `gpt-5-mini` |
+| `LLM_MODEL` | per provider | `claude-opus-5-5`, `gemini-3.8-flash`, `gpt-5-mini`; for Groq a comma-separated list (`openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`) used in rotation, moving on when one is rate limited |
+| `LLM_MAX_HISTORY` | `16` on Groq, else all | Send only the last N messages, to fit small free-tier token limits |
+| `TRY_PAGE` | `off` | `on` serves the browser demo at `/try` |
 | `LLM_EFFORT` | `low` | Lower effort, faster first token |
 | `KEEPER_VOICE` | ElevenLabs `UgBBYS2sOqTuMpoF3BR0-flash_v2_5-0.95_0.75_0.8` | `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` |
 | `ECHO_VOICE` | unset | Second voice for "crossed line" moments |

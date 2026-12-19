@@ -12,6 +12,7 @@ pub mod security;
 pub mod server;
 pub mod session;
 pub mod wav;
+pub mod web_try;
 
 use std::sync::Arc;
 

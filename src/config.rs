@@ -83,7 +83,8 @@ fn num<T: std::str::FromStr>(name: &str, default: T) -> T {
 pub fn default_model(provider: &str) -> &'static str {
     match provider {
         "gemini" => "gemini-3.8-flash",
-        "groq" => "openai/gpt-oss-120b",
+        // Three models, each with its own free-tier limits, used in rotation.
+        "groq" => "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b",
         "openai" => "gpt-5-mini",
         _ => "claude-opus-5-5",
     }

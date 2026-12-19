@@ -6,6 +6,7 @@
 //! * `POST /call-ended`  `<Connect action>` callback.
 //! * `GET  /assets/fog-bell.wav`  the bell the Keeper rings.
 //! * `GET  /` (a short landing page for people who open the URL)
+//! * `GET  /try`, `/try/ws`  optional browser demo (see `web_try.rs`)
 //! * `GET  /healthz`
 
 use crate::{
@@ -36,6 +37,7 @@ pub static FOG_BELL_WAV: &[u8] = include_bytes!("../assets/fog-bell.wav");
 pub struct AppState {
     pub deps: Deps,
     pub gate: Gatekeeper,
+    pub try_counter: crate::web_try::TryCounter,
 }
 
 impl AppState {
@@ -46,7 +48,11 @@ impl AppState {
             l.max_concurrent_calls,
             l.allowed_prefixes.clone(),
         );
-        Self { deps, gate }
+        Self {
+            deps,
+            gate,
+            try_counter: Default::default(),
+        }
     }
     fn cfg(&self) -> &Config {
         &self.deps.cfg
@@ -61,6 +67,8 @@ pub fn router(state: AppState) -> Router {
         .route("/call-ended", post(call_ended))
         .route("/ws", get(ws_upgrade))
         .route("/assets/fog-bell.wav", get(fog_bell))
+        .route("/try", get(crate::web_try::page))
+        .route("/try/ws", get(crate::web_try::ws))
         .with_state(state)
 }
 
@@ -266,14 +274,19 @@ pub async fn handle_socket(deps: Deps, socket: WebSocket) {
     tracing::info!(turns = report.turns, ended_by = %report.ended_by, "socket closed");
 }
 
-async fn home() -> axum::response::Html<&'static str> {
-    axum::response::Html(
+async fn home() -> axum::response::Html<String> {
+    let try_link = if crate::web_try::enabled() {
+        "<p><a href=\"/try\">Try it in your browser</a> (uses your microphone and speakers).</p>"
+    } else {
+        ""
+    };
+    axum::response::Html(format!(
         "<!doctype html><meta charset=utf-8><title>Lamp Nine</title>\
          <body style=\"font-family:Georgia,serif;max-width:36em;margin:4em auto;line-height:1.5\">\
          <h1>Lamp Nine is lit</h1>\
          <p>This is the voice server for <b>Lamp Nine</b>, a phone-call mystery built on \
-         Twilio Conversation Relay. There is nothing to see in a browser: call the phone \
-         number to talk to Wren, the keeper of the lighthouse.</p>\
-         <p><a href=\"https://github.com/brandosabatini/lamp-nine\">Source code</a></p>",
-    )
+         Twilio Conversation Relay. Call the phone number to talk to Wren, the keeper of \
+         the lighthouse.</p>{try_link}\
+         <p><a href=\"https://github.com/brandosabatini/lamp-nine\">Source code</a></p>"
+    ))
 }
