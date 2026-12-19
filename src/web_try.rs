@@ -256,13 +256,15 @@ function speak(s){s=clean(s).trim();if(!s)return;
   const a=await tts.generate(s,{voice:echo?'bm_george':vsel.value,speed:.95});if(my!==gen)return;
   const c=ctx(),b=c.createBuffer(1,a.audio.length,a.sampling_rate);b.copyToChannel(a.audio,0);
   const src=c.createBufferSource();src.buffer=b;src.connect(c.destination);
-  const at=Math.max(c.currentTime+.05,nextT);src.start(at);nextT=at+b.duration+.25;live.push(src);src.onended=()=>{live=live.filter(x=>x!==src)}}
+  const at=Math.max(c.currentTime+.05,nextT);src.start(at);nextT=at+b.duration+.15;live.push(src);src.onended=()=>{live=live.filter(x=>x!==src)}}
  catch(e){console.error(e);if(my===gen)browserSpeak(s)}finally{pending--}})}
 function speaking(){return speechSynthesis.speaking||pending>0||live.length>0}
 function hush(){gen++;speechSynthesis.cancel();for(const x of live)try{x.stop()}catch(_){}live=[];nextT=0}
 vsel.value=localStorage.lampVoice2||'af_heart';
 vsel.onchange=()=>{localStorage.lampVoice2=vsel.value;if(vsel.value!=='browser')loadTTS()};
 if(vsel.value!=='browser')loadTTS();
+// Browsers start audio paused until the visitor clicks or types; wake it on any gesture.
+for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(actx&&actx.state==='suspended')actx.resume()});
 
 function flushSpeech(force){const m=force?queue.length:Math.max(queue.lastIndexOf('. '),queue.lastIndexOf('? '),queue.lastIndexOf('! '))+1;if(m>0){speak(queue.slice(0,m));queue=queue.slice(m)}}
 function setUp(on){for(const b of ['send','mic','bell','hang'])document.getElementById(b).disabled=!on;t.disabled=!on;ringBtn.disabled=on;if(on)t.focus()}
