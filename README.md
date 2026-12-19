@@ -104,7 +104,7 @@ cargo run --release -- serve
 
 In the Twilio Console: **Phone Numbers → your number → Voice Configuration → "A call comes in" → Webhook → `https://<PUBLIC_URL>/twiml` (HTTP POST)**. Call the number.
 
-**Free hosting on Render (no card):** Render dashboard → New → Blueprint → pick this repo. [`render.yaml`](render.yaml) sets everything up; Render asks only for `TWILIO_AUTH_TOKEN` and `LLM_API_KEY`, and fills in the public URL itself. Free services sleep after 15 idle minutes, and Twilio won't wait a minute for a wake-up, so point a free uptime pinger (for example cron-job.org) at `https://<your-app>.onrender.com/healthz` every 10 minutes. Caller memory lives on the free plan's temporary disk, so it resets on redeploys.
+**Free hosting on Render (no card):** Render dashboard → New → Blueprint → pick this repo. [`render.yaml`](render.yaml) sets everything up; Render asks only for `TWILIO_AUTH_TOKEN` and `LLM_API_KEY`, and fills in the public URL itself. Free services sleep after 15 idle minutes, and Twilio won't wait a minute for a wake-up, so the blueprint sets `KEEP_AWAKE_MINS=10` and the server pings its own `/healthz` (an always-on service uses about 744 of the 750 free hours a month; set it to `0` to let it sleep). Caller memory lives on the free plan's temporary disk, so it resets on redeploys.
 
 Docker: `docker build -t lamp-nine . && docker run -p 8080:8080 --env-file .env -v lamp-data:/data lamp-nine`.
 

@@ -23,5 +23,7 @@ services:
         value: "12"
       - key: MAX_CONCURRENT_CALLS
         value: "4"
+      - key: KEEP_AWAKE_MINS # self-ping so Twilio never hits a sleeping instance; 0 = off
+        value: "10"
       - key: RUST_LOG
         value: info

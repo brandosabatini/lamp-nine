@@ -80,12 +80,39 @@ async fn serve(cfg: Config) -> anyhow::Result<()> {
     let app = server::router(AppState::new(deps(cfg)?));
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!(%bind, voice_webhook = %format!("{public}/twiml"), "Lamp Nine is lit");
+    keep_awake(&public);
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
     Ok(())
+}
+
+/// Free hosts (Render) put a service to sleep after ~15 idle minutes, and a
+/// sleeping service answers Twilio's webhook too late. With KEEP_AWAKE_MINS
+/// set, the server requests its own public health check on that interval.
+fn keep_awake(public_url: &str) {
+    let mins: u64 = std::env::var("KEEP_AWAKE_MINS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0);
+    if mins == 0 || !public_url.starts_with("https://") {
+        return;
+    }
+    let url = format!("{public_url}/healthz");
+    tracing::info!(%url, mins, "keep-awake ping enabled");
+    tokio::spawn(async move {
+        let http = reqwest::Client::new();
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(mins * 60));
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            if let Err(e) = http.get(&url).send().await {
+                tracing::warn!(error = %e, "keep-awake ping failed");
+            }
+        }
+    });
 }
 
 async fn chat(mut cfg: Config, caller: String) -> anyhow::Result<()> {
